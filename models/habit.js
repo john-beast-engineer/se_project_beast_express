@@ -9,9 +9,23 @@ const habitSchema = new mongoose.Schema({
     required: true,
     maxlength: 60,
   },
+  /* Must stay in step with HABIT_ICON_KEYS on the client: a key in one
+     list and not the other is a habit that silently fails to save. */
   icon: {
     type: String,
-    enum: ["water", "bedtime", "journal", "exercise", "sun", "leaf", "star"],
+    enum: [
+      "water",
+      "bedtime",
+      "journal",
+      "exercise",
+      "family",
+      "wife",
+      "gaming",
+      "computer",
+      "sun",
+      "leaf",
+      "star",
+    ],
     default: "star",
   },
   owner: {
