@@ -4,6 +4,7 @@ const auth = require("../middlewares/auth");
 const userRouter = require("./users");
 const workoutRouter = require("./workouts");
 const wellnessRouter = require("./wellnessCompletions");
+const workoutCompletionRouter = require("./workoutCompletions");
 const customExerciseRouter = require("./customExercises");
 const NotFoundError = require("../errors/NotFoundError");
 
@@ -14,6 +15,7 @@ router.use(auth);
 router.use("/users", userRouter);
 router.use("/custom-exercises", customExerciseRouter);
 router.use("/workouts", workoutRouter);
+router.use("/workout-completions", workoutCompletionRouter);
 router.use("/wellness-completions", wellnessRouter);
 
 router.use((req, res, next) => {
