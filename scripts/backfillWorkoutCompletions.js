@@ -27,6 +27,7 @@ async function backfill() {
   console.log(`Found ${completed.length} completed workout(s).`);
 
   let created = 0;
+  let filled = 0;
   let skipped = 0;
 
   for (const workout of completed) {
@@ -35,14 +36,26 @@ async function backfill() {
     });
 
     if (existing) {
-      skipped += 1;
-      console.log(`  skip  ${workout.name} — already has a completion`);
+      /* Records written before completions carried an exercise snapshot
+         have an empty array. The template is the best evidence of what
+         was done, so copy it in rather than leaving the detail view
+         blank for old history. */
+      if (!existing.exercises || existing.exercises.length === 0) {
+        existing.exercises = workout.exercises;
+        await existing.save();
+        filled += 1;
+        console.log(`  fill  ${workout.name} — added exercise snapshot`);
+      } else {
+        skipped += 1;
+        console.log(`  skip  ${workout.name} — already has a completion`);
+      }
       continue;
     }
 
     await WorkoutCompletion.create({
       workoutId: workout._id,
       workoutName: workout.name,
+      exercises: workout.exercises,
       owner: workout.owner,
       completedAt: workout.createdAt || new Date(),
       durationSeconds: workout.durationSeconds ?? null,
@@ -52,7 +65,9 @@ async function backfill() {
     console.log(`  add   ${workout.name}`);
   }
 
-  console.log(`\nDone. ${created} created, ${skipped} skipped.`);
+  console.log(
+    `\nDone. ${created} created, ${filled} given an exercise snapshot, ${skipped} skipped.`,
+  );
   await mongoose.disconnect();
 }
 

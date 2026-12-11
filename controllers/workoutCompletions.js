@@ -14,6 +14,7 @@ const createCompletion = (req, res, next) => {
       WorkoutCompletion.create({
         workoutId: workout._id,
         workoutName: workout.name,
+        exercises: workout.exercises,
         durationSeconds,
         owner: req.user._id,
       }),

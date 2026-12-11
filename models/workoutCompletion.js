@@ -17,6 +17,14 @@ const workoutCompletionSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  /* A snapshot of what was actually done, for the same reason the name
+     is copied: editing or deleting the template later must not rewrite
+     history. Records created before this field existed have none, and
+     the client falls back to the live workout for those. */
+  exercises: {
+    type: [mongoose.Schema.Types.Mixed],
+    default: [],
+  },
   owner: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "user",
