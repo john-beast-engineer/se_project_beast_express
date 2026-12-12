@@ -7,16 +7,19 @@ const TIMEOUT_MS = 8000;
    purpose: one less dependency to audit and update for something Node
    can already do. */
 
-let warned = false;
+/* Pure, so /health can ask without logging a warning every time
+   somebody loads the page. */
 function isConfigured() {
-  if (RESEND_API_KEY && MAIL_FROM) return true;
-  if (!warned) {
-    warned = true;
-    console.warn(
-      "[mailer] RESEND_API_KEY or MAIL_FROM not set — skipping outbound email.",
-    );
-  }
-  return false;
+  return Boolean(RESEND_API_KEY && MAIL_FROM);
+}
+
+let warned = false;
+function warnOnceIfUnconfigured() {
+  if (warned) return;
+  warned = true;
+  console.warn(
+    "[mailer] RESEND_API_KEY or MAIL_FROM not set — skipping outbound email.",
+  );
 }
 
 /* Returns a promise that always resolves. Transactional email is a
@@ -27,7 +30,10 @@ function isConfigured() {
    exists by then so retrying hands them "email already in use."
    Nothing in here is allowed to reject. */
 function sendEmail({ to, subject, html, text }) {
-  if (!isConfigured()) return Promise.resolve({ sent: false, reason: "unconfigured" });
+  if (!isConfigured()) {
+    warnOnceIfUnconfigured();
+    return Promise.resolve({ sent: false, reason: "unconfigured" });
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
