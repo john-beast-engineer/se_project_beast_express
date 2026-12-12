@@ -33,6 +33,27 @@ const habitSchema = new mongoose.Schema({
     ref: "user",
     required: true,
   },
+  /* Whether missing this habit should hold the user's rank.
+
+     Off by default, and deliberately so: the user decides which of
+     their habits they consider non-negotiable. Seeding the four
+     defaults as required would be the app making that call for them,
+     and a standard you did not set is one you resent rather than
+     keep. */
+  required: {
+    type: Boolean,
+    default: false,
+  },
+  /* How many days out of any seven this habit has to be kept. 7 means
+     every day. One number rather than a mode plus a count, because
+     "every day" and "seven times a week" are the same rule and two
+     fields that can disagree is a bug waiting to happen. */
+  timesPerWeek: {
+    type: Number,
+    min: 1,
+    max: 7,
+    default: 7,
+  },
   order: {
     type: Number,
     default: 0,

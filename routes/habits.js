@@ -2,6 +2,7 @@ const router = require("express").Router();
 const {
   getHabits,
   createHabit,
+  updateHabit,
   deleteHabit,
   getCheckins,
   toggleCheckin,
@@ -9,6 +10,7 @@ const {
 
 router.get("/", getHabits);
 router.post("/", createHabit);
+router.patch("/:habitId", updateHabit);
 router.delete("/:habitId", deleteHabit);
 
 /* Check-ins live under habits rather than at their own top-level path:

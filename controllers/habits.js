@@ -30,16 +30,66 @@ const getHabits = (req, res, next) => {
 };
 
 const createHabit = (req, res, next) => {
-  const { name, icon } = req.body;
+  const { name, icon, required, timesPerWeek } = req.body;
 
   Habit.countDocuments({ owner: req.user._id })
     .then((count) =>
-      Habit.create({ name, icon, order: count, owner: req.user._id }),
+      Habit.create({
+        name,
+        icon,
+        required: Boolean(required),
+        timesPerWeek: normaliseTimesPerWeek(timesPerWeek),
+        order: count,
+        owner: req.user._id,
+      }),
     )
     .then((habit) => res.status(201).send(habit))
     .catch((err) => {
       if (err.name === "ValidationError") {
         return next(new BadRequestError("Invalid habit data"));
+      }
+      return next(err);
+    });
+};
+
+/* Clamped rather than rejected. The field only ever comes from a
+   picker with seven options, so a value outside the range is a bug on
+   the way in, not a user telling us something; failing the whole save
+   over it would lose the rest of their edit. */
+function normaliseTimesPerWeek(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 7;
+  return Math.min(7, Math.max(1, Math.round(n)));
+}
+
+/* Lets the user change what a habit demands of them without losing its
+   history: the ticks belong to the habit, not to the standard it was
+   held to when they were made. */
+const updateHabit = (req, res, next) => {
+  const { habitId } = req.params;
+  const { name, icon, required, timesPerWeek } = req.body;
+
+  const updates = {};
+  if (name !== undefined) updates.name = name;
+  if (icon !== undefined) updates.icon = icon;
+  if (required !== undefined) updates.required = Boolean(required);
+  if (timesPerWeek !== undefined) {
+    updates.timesPerWeek = normaliseTimesPerWeek(timesPerWeek);
+  }
+
+  return Habit.findOneAndUpdate(
+    { _id: habitId, owner: req.user._id },
+    updates,
+    { new: true, runValidators: true },
+  )
+    .orFail(() => new NotFoundError("Habit not found"))
+    .then((habit) => res.send(habit))
+    .catch((err) => {
+      if (err.name === "ValidationError") {
+        return next(new BadRequestError("Invalid habit data"));
+      }
+      if (err.name === "CastError") {
+        return next(new BadRequestError("Invalid habit id"));
       }
       return next(err);
     });
@@ -120,6 +170,7 @@ const toggleCheckin = (req, res, next) => {
 };
 
 module.exports = {
+  updateHabit,
   getHabits,
   createHabit,
   deleteHabit,
