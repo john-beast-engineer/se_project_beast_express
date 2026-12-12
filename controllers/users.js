@@ -5,6 +5,8 @@ const { JWT_SECRET } = require("../utils/config");
 const BadRequestError = require("../errors/BadRequestError");
 const ConflictError = require("../errors/ConflictError");
 const NotFoundError = require("../errors/NotFoundError");
+const { sendEmail } = require("../utils/mailer");
+const { buildWelcomeEmail } = require("../utils/emails/welcome");
 
 const createUser = (req, res, next) => {
   const { name, email, password } = req.body;
@@ -17,6 +19,21 @@ const createUser = (req, res, next) => {
         name: user.name,
         email: user.email,
         _id: user._id,
+      });
+
+      /* Deliberately after the response and deliberately not awaited.
+         The account is what the person is waiting on; the welcome note
+         is not worth a second of their time at the form, let alone a
+         failed signup if the mail provider is slow or down. sendEmail
+         never rejects, so there is nothing here that can become an
+         unhandled rejection. */
+      const { subject, html, text } = buildWelcomeEmail(user.name);
+      sendEmail({ to: user.email, subject, html, text }).then((result) => {
+        if (!result.sent && result.reason !== "unconfigured") {
+          console.warn(
+            `[signup] welcome email not delivered to ${user.email}: ${result.reason}`,
+          );
+        }
       });
     })
     .catch((err) => {
