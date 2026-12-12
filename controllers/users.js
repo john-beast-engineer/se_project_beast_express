@@ -7,6 +7,12 @@ const ConflictError = require("../errors/ConflictError");
 const NotFoundError = require("../errors/NotFoundError");
 const { sendEmail } = require("../utils/mailer");
 const { buildWelcomeEmail } = require("../utils/emails/welcome");
+const Workout = require("../models/workout");
+const WorkoutCompletion = require("../models/workoutCompletion");
+const WellnessCompletion = require("../models/wellnessCompletion");
+const Habit = require("../models/habit");
+const HabitCheckin = require("../models/habitCheckin");
+const CustomExercise = require("../models/customExercise");
 
 const createUser = (req, res, next) => {
   const { name, email, password } = req.body;
@@ -71,4 +77,38 @@ const getCurrentUser = (req, res, next) => {
     .catch(next);
 };
 
-module.exports = { createUser, login, getCurrentUser };
+/* Deletes the signed-in account and everything it owns.
+
+   The id comes from req.user._id, which the auth middleware read out
+   of a verified token. It is never taken from the URL or the body, so
+   there is no shape of this request that deletes somebody else.
+
+   Children go first and the user last. If a deleteMany fails partway
+   the account still exists and the request can simply be retried;
+   deleting the user first would strand every remaining record with no
+   key left to find it by. */
+const deleteCurrentUser = (req, res, next) => {
+  const owner = req.user._id;
+
+  return Promise.all([
+    Workout.deleteMany({ owner }),
+    WorkoutCompletion.deleteMany({ owner }),
+    WellnessCompletion.deleteMany({ owner }),
+    Habit.deleteMany({ owner }),
+    HabitCheckin.deleteMany({ owner }),
+    CustomExercise.deleteMany({ owner }),
+  ])
+    .then((results) => {
+      const removed = results.reduce((sum, r) => sum + (r.deletedCount || 0), 0);
+      return User.findByIdAndDelete(owner)
+        .orFail(() => new NotFoundError("User not found"))
+        .then(() => removed);
+    })
+    .then((removed) => {
+      console.log(`[account] deleted ${owner} and ${removed} owned records`);
+      res.send({ message: "Account deleted." });
+    })
+    .catch(next);
+};
+
+module.exports = { createUser, login, getCurrentUser, deleteCurrentUser };
