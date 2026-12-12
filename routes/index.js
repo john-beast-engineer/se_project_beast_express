@@ -9,6 +9,8 @@ const customExerciseRouter = require("./customExercises");
 const habitRouter = require("./habits");
 const NotFoundError = require("../errors/NotFoundError");
 const { isConfigured } = require("../utils/mailer");
+const { isUsingDefaultSecret } = require("../utils/config");
+const { authLimiter } = require("../middlewares/rate-limit");
 
 /* Public on purpose, and above the auth middleware: the point is to be
    able to check a deploy from a browser address bar without a token.
@@ -22,13 +24,18 @@ router.get("/health", (req, res) => {
   res.send({
     ok: true,
     emailConfigured: isConfigured(),
+    /* true means JWT_SECRET is unset and the service is signing tokens
+       with the value published in this repo. Reported because the
+       failure is completely silent otherwise: everything works, and
+       anyone can forge a session for any account. */
+    authSecretIsDefault: isUsingDefaultSecret,
     commit: (process.env.RENDER_GIT_COMMIT || "unknown").slice(0, 7),
     uptimeSeconds: Math.round(process.uptime()),
   });
 });
 
-router.post("/signup", createUser);
-router.post("/signin", login);
+router.post("/signup", authLimiter, createUser);
+router.post("/signin", authLimiter, login);
 
 router.use(auth);
 router.use("/users", userRouter);
