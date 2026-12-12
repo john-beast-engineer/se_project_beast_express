@@ -152,9 +152,32 @@ function html(firstName) {
 }
 
 /* The greeting uses a first name only. "Welcome, John Pettiford" reads
-   like a utility bill. */
+   like a utility bill.
+
+   Casing gets tidied, but only in the two cases where the person
+   clearly did not type what they meant to see: all lowercase, because
+   they were typing fast, and ALL CAPS, because caps lock was on or the
+   form felt like a form. Anything with deliberate internal capitals is
+   left exactly as entered. McDonald, DeAndre, LaKeisha and van Dyke are
+   choices, and "correcting" someone's own name is worse than printing
+   it as they typed it. */
+function tidyFirstName(raw) {
+  const first = String(raw || "").trim().split(/\s+/)[0] || "";
+  if (!first) return "Friend";
+
+  const isAllUpper = first === first.toUpperCase() && /[A-Z]/.test(first);
+  const isAllLower = first === first.toLowerCase() && /[a-z]/.test(first);
+  if (!isAllUpper && !isAllLower) return first;
+
+  /* Split on the hyphen so Mary-Kate does not come back as Mary-kate. */
+  return first
+    .split("-")
+    .map((part) => (part ? part[0].toUpperCase() + part.slice(1).toLowerCase() : part))
+    .join("-");
+}
+
 function buildWelcomeEmail(name) {
-  const firstName = String(name || "").trim().split(/\s+/)[0] || "Friend";
+  const firstName = tidyFirstName(name);
   return {
     subject: `${firstName}, you're in. Welcome to Be The Beast.`,
     html: html(firstName),
