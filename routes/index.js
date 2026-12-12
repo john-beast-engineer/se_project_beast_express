@@ -8,7 +8,7 @@ const workoutCompletionRouter = require("./workoutCompletions");
 const customExerciseRouter = require("./customExercises");
 const habitRouter = require("./habits");
 const NotFoundError = require("../errors/NotFoundError");
-const { isConfigured } = require("../utils/mailer");
+const { isConfigured, getLastSend } = require("../utils/mailer");
 const { isUsingDefaultSecret } = require("../utils/config");
 const { authLimiter } = require("../middlewares/rate-limit");
 
@@ -29,6 +29,10 @@ router.get("/health", (req, res) => {
        failure is completely silent otherwise: everything works, and
        anyone can forge a session for any account. */
     authSecretIsDefault: isUsingDefaultSecret,
+    /* Outcome of the most recent send attempt since this instance
+       started. "none" means nothing has tried yet, which on a free
+       instance usually just means it restarted after the last signup. */
+    lastEmail: getLastSend(),
     commit: (process.env.RENDER_GIT_COMMIT || "unknown").slice(0, 7),
     uptimeSeconds: Math.round(process.uptime()),
   });

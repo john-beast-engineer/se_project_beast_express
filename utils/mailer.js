@@ -22,6 +22,23 @@ function warnOnceIfUnconfigured() {
   );
 }
 
+/* The outcome of the most recent send, for /health to report.
+
+   Coarse on purpose. A public endpoint should not echo a provider's
+   error text back to the internet, so this keeps a status code and a
+   one-word reason and drops the body, which is enough to tell "the
+   domain is not verified" from "the key is wrong" from "it was never
+   attempted". The recipient is never recorded. */
+let lastSend = { status: "none", at: null };
+
+function getLastSend() {
+  return lastSend;
+}
+
+function noteSend(status) {
+  lastSend = { status, at: new Date().toISOString() };
+}
+
 /* Returns a promise that always resolves. Transactional email is a
    nice-to-have attached to signup; the account is the thing that
    matters. If this throws into the signup chain, a bad API key or a
@@ -32,6 +49,7 @@ function warnOnceIfUnconfigured() {
 function sendEmail({ to, subject, html, text }) {
   if (!isConfigured()) {
     warnOnceIfUnconfigured();
+    noteSend("unconfigured");
     return Promise.resolve({ sent: false, reason: "unconfigured" });
   }
 
@@ -48,20 +66,25 @@ function sendEmail({ to, subject, html, text }) {
     signal: controller.signal,
   })
     .then(async (res) => {
-      if (res.ok) return { sent: true };
+      if (res.ok) {
+        noteSend("ok");
+        return { sent: true };
+      }
       /* Log the status and body: a 403 here is almost always an
          unverified sending domain, and a 422 is a malformed from
          address. Both are silent otherwise. */
       const body = await res.text().catch(() => "");
       console.error(`[mailer] ${res.status} sending to ${to}: ${body.slice(0, 300)}`);
+      noteSend(`http_${res.status}`);
       return { sent: false, reason: `http_${res.status}` };
     })
     .catch((err) => {
       const reason = err.name === "AbortError" ? "timeout" : err.message;
       console.error(`[mailer] failed sending to ${to}: ${reason}`);
+      noteSend(err.name === "AbortError" ? "timeout" : "network_error");
       return { sent: false, reason };
     })
     .finally(() => clearTimeout(timer));
 }
 
-module.exports = { sendEmail, isConfigured };
+module.exports = { sendEmail, isConfigured, getLastSend };
