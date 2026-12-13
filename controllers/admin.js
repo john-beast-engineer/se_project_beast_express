@@ -42,8 +42,18 @@ const getClients = (req, res, next) => {
     WellnessCompletion.aggregate([
       { $group: { _id: "$owner", n: { $sum: 1 }, last: { $max: "$completedAt" } } },
     ]),
+    /* Grouped by habit as well as owner, because a tick on a
+       required habit is worth more than one on an optional habit and
+       the client cannot weight a single lump count. Habits per person
+       are a handful, so this stays small. */
     HabitCheckin.aggregate([
-      { $group: { _id: "$owner", n: { $sum: 1 }, last: { $max: "$date" } } },
+      {
+        $group: {
+          _id: { owner: "$owner", habitId: "$habitId" },
+          n: { $sum: 1 },
+          last: { $max: "$date" },
+        },
+      },
     ]),
     Habit.find({}).select("name icon required timesPerWeek owner order").sort({ order: 1 }),
     HabitCheckin.find({ date: { $gte: since } }).select("habitId owner date"),
@@ -51,7 +61,18 @@ const getClients = (req, res, next) => {
     .then(([users, workouts, wellness, ticks, habits, recent]) => {
       const workoutBy = countBy(workouts);
       const wellnessBy = countBy(wellness);
-      const tickBy = countBy(ticks);
+
+      /* Flatten the owner/habit groups into a per-owner total, a last
+         date, and the per-habit counts the client needs to weight. */
+      const tickBy = new Map();
+      ticks.forEach((row) => {
+        const key = String(row._id.owner);
+        if (!tickBy.has(key)) tickBy.set(key, { n: 0, last: null, byHabit: {} });
+        const entry = tickBy.get(key);
+        entry.n += row.n;
+        entry.byHabit[String(row._id.habitId)] = row.n;
+        if (!entry.last || row.last > entry.last) entry.last = row.last;
+      });
 
       const habitsBy = new Map();
       habits.forEach((h) => {
@@ -96,6 +117,7 @@ const getClients = (req, res, next) => {
           workoutCount: w?.n ?? 0,
           wellnessCount: wl?.n ?? 0,
           habitTickCount: t?.n ?? 0,
+          tickCountsByHabit: t?.byHabit ?? {},
           lastActiveOn: dates.length ? dates.sort().at(-1) : null,
           habits: habitsBy.get(key) ?? [],
           recentCheckins: checkinsBy.get(key) ?? [],
