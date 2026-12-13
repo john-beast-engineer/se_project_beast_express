@@ -3,6 +3,7 @@ const Habit = require("../models/habit");
 const HabitCheckin = require("../models/habitCheckin");
 const WorkoutCompletion = require("../models/workoutCompletion");
 const WellnessCompletion = require("../models/wellnessCompletion");
+const Message = require("../models/message");
 
 /* Enough history for the client to draw a month and judge a trailing
    week, with a few days of slack so a timezone difference between
@@ -57,10 +58,21 @@ const getClients = (req, res, next) => {
     ]),
     Habit.find({}).select("name icon required timesPerWeek owner order").sort({ order: 1 }),
     HabitCheckin.find({ date: { $gte: since } }).select("habitId owner date"),
+    /* Unread from the client's side only: what is waiting on a reply,
+       not what the trainer has sent and nobody has opened. */
+    Message.aggregate([
+      { $match: { fromAdmin: false, readAt: null } },
+      { $group: { _id: "$client", n: { $sum: 1 } } },
+    ]),
+    Message.aggregate([
+      { $group: { _id: "$client", last: { $max: "$createdAt" } } },
+    ]),
   ])
-    .then(([users, workouts, wellness, ticks, habits, recent]) => {
+    .then(([users, workouts, wellness, ticks, habits, recent, unread, lastMsg]) => {
       const workoutBy = countBy(workouts);
       const wellnessBy = countBy(wellness);
+      const unreadBy = countBy(unread);
+      const lastMsgBy = countBy(lastMsg);
 
       /* Flatten the owner/habit groups into a per-owner total, a last
          date, and the per-habit counts the client needs to weight. */
@@ -118,6 +130,8 @@ const getClients = (req, res, next) => {
           wellnessCount: wl?.n ?? 0,
           habitTickCount: t?.n ?? 0,
           tickCountsByHabit: t?.byHabit ?? {},
+          unreadFromClient: unreadBy.get(key)?.n ?? 0,
+          lastMessageAt: lastMsgBy.get(key)?.last ?? null,
           lastActiveOn: dates.length ? dates.sort().at(-1) : null,
           habits: habitsBy.get(key) ?? [],
           recentCheckins: checkinsBy.get(key) ?? [],
