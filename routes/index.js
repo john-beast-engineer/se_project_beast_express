@@ -9,6 +9,7 @@ const customExerciseRouter = require("./customExercises");
 const habitRouter = require("./habits");
 const adminRouter = require("./admin");
 const messageRouter = require("./messages");
+const checkInRouter = require("./checkIns");
 const NotFoundError = require("../errors/NotFoundError");
 const { isConfigured, getLastSend } = require("../utils/mailer");
 const { isUsingDefaultSecret } = require("../utils/config");
@@ -51,6 +52,7 @@ router.use("/workout-completions", workoutCompletionRouter);
 router.use("/wellness-completions", wellnessRouter);
 router.use("/habits", habitRouter);
 router.use("/messages", messageRouter);
+router.use("/check-ins", checkInRouter);
 router.use("/admin", adminRouter);
 
 router.use((req, res, next) => {

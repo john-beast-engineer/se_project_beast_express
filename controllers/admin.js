@@ -4,6 +4,7 @@ const HabitCheckin = require("../models/habitCheckin");
 const WorkoutCompletion = require("../models/workoutCompletion");
 const WellnessCompletion = require("../models/wellnessCompletion");
 const Message = require("../models/message");
+const CheckIn = require("../models/checkIn");
 
 /* Enough history for the client to draw a month and judge a trailing
    week, with a few days of slack so a timezone difference between
@@ -67,12 +68,29 @@ const getClients = (req, res, next) => {
     Message.aggregate([
       { $group: { _id: "$client", last: { $max: "$createdAt" } } },
     ]),
+    /* The most recent check-in per client: how their last week
+       actually felt, which is the thing a column of counts cannot
+       say. */
+    CheckIn.aggregate([
+      { $sort: { weekStart: -1 } },
+      {
+        $group: {
+          _id: "$owner",
+          weekStart: { $first: "$weekStart" },
+          energy: { $first: "$energy" },
+          hunger: { $first: "$hunger" },
+          sleep: { $first: "$sleep" },
+          note: { $first: "$note" },
+        },
+      },
+    ]),
   ])
-    .then(([users, workouts, wellness, ticks, habits, recent, unread, lastMsg]) => {
+    .then(([users, workouts, wellness, ticks, habits, recent, unread, lastMsg, checkIns]) => {
       const workoutBy = countBy(workouts);
       const wellnessBy = countBy(wellness);
       const unreadBy = countBy(unread);
       const lastMsgBy = countBy(lastMsg);
+      const checkInBy = countBy(checkIns);
 
       /* Flatten the owner/habit groups into a per-owner total, a last
          date, and the per-habit counts the client needs to weight. */
@@ -132,6 +150,7 @@ const getClients = (req, res, next) => {
           tickCountsByHabit: t?.byHabit ?? {},
           unreadFromClient: unreadBy.get(key)?.n ?? 0,
           lastMessageAt: lastMsgBy.get(key)?.last ?? null,
+          lastCheckIn: checkInBy.get(key) ?? null,
           lastActiveOn: dates.length ? dates.sort().at(-1) : null,
           habits: habitsBy.get(key) ?? [],
           recentCheckins: checkinsBy.get(key) ?? [],
