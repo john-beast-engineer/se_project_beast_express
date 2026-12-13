@@ -7,6 +7,7 @@ const wellnessRouter = require("./wellnessCompletions");
 const workoutCompletionRouter = require("./workoutCompletions");
 const customExerciseRouter = require("./customExercises");
 const habitRouter = require("./habits");
+const adminRouter = require("./admin");
 const NotFoundError = require("../errors/NotFoundError");
 const { isConfigured, getLastSend } = require("../utils/mailer");
 const { isUsingDefaultSecret } = require("../utils/config");
@@ -48,6 +49,7 @@ router.use("/workouts", workoutRouter);
 router.use("/workout-completions", workoutCompletionRouter);
 router.use("/wellness-completions", wellnessRouter);
 router.use("/habits", habitRouter);
+router.use("/admin", adminRouter);
 
 router.use((req, res, next) => {
   next(new NotFoundError("Requested resource not found"));

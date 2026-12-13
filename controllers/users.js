@@ -1,7 +1,7 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/user");
-const { JWT_SECRET } = require("../utils/config");
+const { JWT_SECRET, ADMIN_EMAIL } = require("../utils/config");
 const BadRequestError = require("../errors/BadRequestError");
 const ConflictError = require("../errors/ConflictError");
 const NotFoundError = require("../errors/NotFoundError");
@@ -70,10 +70,21 @@ const login = (req, res, next) => {
     .catch(next);
 };
 
+/* isAdmin rides along so the client knows whether to offer the admin
+   view at all. It is derived here, never stored and never sent by the
+   client: the UI uses it to decide what to show, and the server
+   decides what to serve. */
 const getCurrentUser = (req, res, next) => {
   User.findById(req.user._id)
     .orFail(() => new NotFoundError("User not found"))
-    .then((user) => res.send(user))
+    .then((user) =>
+      res.send({
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        isAdmin: user.email === ADMIN_EMAIL,
+      }),
+    )
     .catch(next);
 };
 

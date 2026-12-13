@@ -1,0 +1,110 @@
+const User = require("../models/user");
+const Habit = require("../models/habit");
+const HabitCheckin = require("../models/habitCheckin");
+const WorkoutCompletion = require("../models/workoutCompletion");
+const WellnessCompletion = require("../models/wellnessCompletion");
+
+/* Enough history for the client to draw a month and judge a trailing
+   week, with a few days of slack so a timezone difference between
+   this box and the user cannot clip the edge of the window. */
+const HISTORY_DAYS = 35;
+
+function cutoffKey(days) {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+const countBy = (rows) =>
+  rows.reduce((map, row) => map.set(String(row._id), row), new Map());
+
+/* One request for the whole roster rather than one per client.
+
+   What this deliberately does NOT return: which wellness activities
+   anyone ran. The counts are here, because "has this person been
+   doing the mental work" is a coaching question. Which tool they
+   chose is not — that list includes urge surfing and chain analysis,
+   and a name on a screen would say more about somebody's week than a
+   trainer needs in order to help with it.
+
+   Habit names are free text and are returned, because adherence is
+   the thing being asked for and it is meaningless without them. */
+const getClients = (req, res, next) => {
+  const since = cutoffKey(HISTORY_DAYS);
+
+  Promise.all([
+    User.find({}).select("name email createdAt").sort({ createdAt: 1 }),
+    WorkoutCompletion.aggregate([
+      { $group: { _id: "$owner", n: { $sum: 1 }, last: { $max: "$completedAt" } } },
+    ]),
+    WellnessCompletion.aggregate([
+      { $group: { _id: "$owner", n: { $sum: 1 }, last: { $max: "$completedAt" } } },
+    ]),
+    HabitCheckin.aggregate([
+      { $group: { _id: "$owner", n: { $sum: 1 }, last: { $max: "$date" } } },
+    ]),
+    Habit.find({}).select("name icon required timesPerWeek owner order").sort({ order: 1 }),
+    HabitCheckin.find({ date: { $gte: since } }).select("habitId owner date"),
+  ])
+    .then(([users, workouts, wellness, ticks, habits, recent]) => {
+      const workoutBy = countBy(workouts);
+      const wellnessBy = countBy(wellness);
+      const tickBy = countBy(ticks);
+
+      const habitsBy = new Map();
+      habits.forEach((h) => {
+        const key = String(h.owner);
+        if (!habitsBy.has(key)) habitsBy.set(key, []);
+        habitsBy.get(key).push({
+          _id: h._id,
+          name: h.name,
+          icon: h.icon,
+          required: h.required,
+          timesPerWeek: h.timesPerWeek,
+        });
+      });
+
+      const checkinsBy = new Map();
+      recent.forEach((c) => {
+        const key = String(c.owner);
+        if (!checkinsBy.has(key)) checkinsBy.set(key, []);
+        checkinsBy.get(key).push({ habitId: c.habitId, date: c.date });
+      });
+
+      const clients = users.map((user) => {
+        const key = String(user._id);
+        const w = workoutBy.get(key);
+        const wl = wellnessBy.get(key);
+        const t = tickBy.get(key);
+
+        /* Latest of anything they have done. A tick is a day string
+           and the completions are timestamps, so both are reduced to
+           a day before being compared. */
+        const dates = [
+          w?.last && new Date(w.last).toISOString().slice(0, 10),
+          wl?.last && new Date(wl.last).toISOString().slice(0, 10),
+          t?.last,
+        ].filter(Boolean);
+
+        return {
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          createdAt: user.createdAt,
+          workoutCount: w?.n ?? 0,
+          wellnessCount: wl?.n ?? 0,
+          habitTickCount: t?.n ?? 0,
+          lastActiveOn: dates.length ? dates.sort().at(-1) : null,
+          habits: habitsBy.get(key) ?? [],
+          recentCheckins: checkinsBy.get(key) ?? [],
+        };
+      });
+
+      return res.send({ clients, historyDays: HISTORY_DAYS });
+    })
+    .catch(next);
+};
+
+module.exports = { getClients };
