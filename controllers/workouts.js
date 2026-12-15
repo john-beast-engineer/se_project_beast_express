@@ -9,9 +9,17 @@ const getWorkouts = (req, res, next) => {
 };
 
 const createWorkout = (req, res, next) => {
-  const { name, exercises } = req.body;
+  const { name, exercises, inProgram } = req.body;
 
-  Workout.create({ name, exercises, owner: req.user._id })
+  /* Saving straight into the program is one step rather than save
+     then add: the workout lands in Saved either way, and inProgram
+     only decides whether it also shows up in the program. */
+  Workout.create({
+    name,
+    exercises,
+    inProgram: Boolean(inProgram),
+    owner: req.user._id,
+  })
     .then((workout) => res.status(201).send(workout))
     .catch((err) => {
       if (err.name === "ValidationError") {
@@ -23,12 +31,13 @@ const createWorkout = (req, res, next) => {
 
 const updateWorkout = (req, res, next) => {
   const { workoutId } = req.params;
-  const { completed, exercises, durationSeconds } = req.body;
+  const { completed, exercises, durationSeconds, inProgram } = req.body;
 
   const update = {};
   if (completed !== undefined) update.completed = completed;
   if (exercises !== undefined) update.exercises = exercises;
   if (durationSeconds !== undefined) update.durationSeconds = durationSeconds;
+  if (inProgram !== undefined) update.inProgram = Boolean(inProgram);
 
   Workout.findOneAndUpdate({ _id: workoutId, owner: req.user._id }, update, {
     new: true,

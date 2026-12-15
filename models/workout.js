@@ -14,6 +14,14 @@ const workoutSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  /* Whether this workout is in the user's current program. The
+     program is a selection over saved workouts rather than a
+     collection of its own: a workout in the program is still a saved
+     workout, and taking it out of the program does not delete it. */
+  inProgram: {
+    type: Boolean,
+    default: false,
+  },
   durationSeconds: {
     type: Number,
     default: null,
